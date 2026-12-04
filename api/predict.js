@@ -23,6 +23,7 @@ export default function handler(req, res) {
     homeFormWeight = 7,
     awayFormWeight = 7,
     customBookieLine = null,
+    customHalfLine = null,
     bookieOdds = null
   } = req.body;
 
@@ -67,13 +68,12 @@ export default function handler(req, res) {
     };
   };
 
-  // Basketball Totals Probability (Normal Distribution approximation)
+  // Full-Time Totals Probability (Unchanged)
   const calcTotalProb = (line, stdDev = 15.5) => {
     const z = (totalXG - line) / stdDev;
     return (1 / (1 + Math.exp(-1.7 * z))) * 100;
   };
 
-  // Accepts custom lines above 70 (supports low-scoring women's/FIBA games without changing >100 games)
   const targetLine = (customBookieLine !== null && !isNaN(customBookieLine) && Number(customBookieLine) > 70)
     ? Number(customBookieLine)
     : (Math.floor(totalXG - 2.5) + 0.5);
@@ -81,16 +81,18 @@ export default function handler(req, res) {
   const probOver = calcTotalProb(targetLine);
   const probUnder = 100 - probOver;
 
-  // 1st Half Totals
-  const halfXG = totalXG * 0.51;
-  const halfOverLine = Math.floor(halfXG - 1.5) + 0.5;
+  // Upgraded 1st Half Totals (Supports optional customHalfLine + 50.5% split)
+  const halfXG = totalXG * 0.505;
+  const halfOverLine = (customHalfLine !== null && !isNaN(customHalfLine) && Number(customHalfLine) > 35)
+    ? Number(customHalfLine)
+    : (Math.floor(halfXG - 1.5) + 0.5);
   const halfZ = (halfXG - halfOverLine) / 10.5;
   const probHalfOver = Math.min(95, Math.max(5, (1 / (1 + Math.exp(-1.7 * halfZ))) * 100));
   const probHalfUnder = 100 - probHalfOver;
 
-  // Moneyline Probability
+  // Upgraded Moneyline Probability (Calibrated 13.5 spread stdDev)
   const pointDiff = homePts - awayPts;
-  const mlZ = pointDiff / 11.0;
+  const mlZ = pointDiff / 13.5;
   const probHomeWin = Math.min(95, Math.max(5, (1 / (1 + Math.exp(-1.7 * mlZ))) * 100));
   const probAwayWin = 100 - probHomeWin;
 
