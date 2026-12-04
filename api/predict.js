@@ -42,14 +42,16 @@ export default function handler(req, res) {
 
   const totalXG = homePts + awayPts;
 
-  // Market Evaluation Helper
-  const evaluateMarket = (name, probability) => {
+  // Market Evaluation Helper (only applies bookieOdds when applyBookieOdds is true)
+  const evaluateMarket = (name, probability, applyBookieOdds = false) => {
     const clampedProb = Math.min(99, Math.max(1, Math.round(probability)));
     const fairOdds = Number((100 / clampedProb).toFixed(2));
     let evPercentage = null;
     let isValueBet = false;
+    let appliedOdds = null;
 
-    if (bookieOdds !== null && !isNaN(bookieOdds) && bookieOdds > 1.0) {
+    if (applyBookieOdds && bookieOdds !== null && !isNaN(bookieOdds) && bookieOdds > 1.0) {
+      appliedOdds = Number(bookieOdds).toFixed(2);
       const rawEV = (((clampedProb / 100) * bookieOdds) - 1) * 100;
       evPercentage = Number(rawEV).toFixed(1);
       isValueBet = rawEV > 0 && bookieOdds > fairOdds;
@@ -59,7 +61,7 @@ export default function handler(req, res) {
       name,
       probability: clampedProb,
       fairOdds: fairOdds.toFixed(2),
-      bookieOdds: (bookieOdds !== null && !isNaN(bookieOdds)) ? Number(bookieOdds).toFixed(2) : null,
+      bookieOdds: appliedOdds,
       evPercentage: evPercentage !== null ? `${evPercentage}%` : null,
       isValueBet
     };
@@ -71,7 +73,8 @@ export default function handler(req, res) {
     return (1 / (1 + Math.exp(-1.7 * z))) * 100;
   };
 
-  const targetLine = (customBookieLine !== null && !isNaN(customBookieLine) && Number(customBookieLine) > 100)
+  // Accepts custom lines above 70 (supports low-scoring women's/FIBA games without changing >100 games)
+  const targetLine = (customBookieLine !== null && !isNaN(customBookieLine) && Number(customBookieLine) > 70)
     ? Number(customBookieLine)
     : (Math.floor(totalXG - 2.5) + 0.5);
 
@@ -92,12 +95,12 @@ export default function handler(req, res) {
   const probAwayWin = 100 - probHomeWin;
 
   const markets = [
-    evaluateMarket(`Over ${targetLine} Total Points`, probOver),
-    evaluateMarket(`Under ${targetLine} Total Points`, probUnder),
-    evaluateMarket(`1st Half Over ${halfOverLine} Points`, probHalfOver),
-    evaluateMarket(`1st Half Under ${halfOverLine} Points`, probHalfUnder),
-    evaluateMarket(`${homeName} Win (Moneyline)`, probHomeWin),
-    evaluateMarket(`${awayName} Win (Moneyline)`, probAwayWin)
+    evaluateMarket(`Over ${targetLine} Total Points`, probOver, true),
+    evaluateMarket(`Under ${targetLine} Total Points`, probUnder, true),
+    evaluateMarket(`1st Half Over ${halfOverLine} Points`, probHalfOver, false),
+    evaluateMarket(`1st Half Under ${halfOverLine} Points`, probHalfUnder, false),
+    evaluateMarket(`${homeName} Win (Moneyline)`, probHomeWin, false),
+    evaluateMarket(`${awayName} Win (Moneyline)`, probAwayWin, false)
   ];
 
   const maxConfidence = Math.max(probOver, probUnder, probHalfOver, probHalfUnder, probHomeWin, probAwayWin);
