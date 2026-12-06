@@ -44,18 +44,23 @@ export default function handler(req, res) {
   const effectiveHomeForm = resolveFormWeight(homeLast5Wins, homeFormWeight);
   const effectiveAwayForm = resolveFormWeight(awayLast5Wins, awayFormWeight);
 
-  // Form Modifiers
-  const homeFormFactor = 0.88 + (effectiveHomeForm / 10) * 0.24;
-  const awayFormFactor = 0.88 + (effectiveAwayForm / 10) * 0.24;
+  // Calibrated Form Modifiers (+/-6% max swing around 1.00 when Form = 5.5)
+  const homeFormFactor = 0.94 + ((effectiveHomeForm - 3) / 5) * 0.12;
+  const awayFormFactor = 0.94 + ((effectiveAwayForm - 3) / 5) * 0.12;
 
   // Expected Team Points Calculation (True Home/Away Venue Splits + Form)
   let rawHomePts = ((homeAvgScored * homeFormFactor) + awayAvgConceded) / 2;
   let rawAwayPts = ((awayAvgScored * awayFormFactor) + homeAvgConceded) / 2;
 
-  let homePts = Math.max(60, Math.round(rawHomePts));
-  let awayPts = Math.max(60, Math.round(rawAwayPts));
+  let homePts = Math.max(45, Math.round(rawHomePts));
+  let awayPts = Math.max(45, Math.round(rawAwayPts));
 
   const totalXG = homePts + awayPts;
+
+  // Dynamic league-pace standard deviation (clamped between 10.5 and 17.5)
+  const dynamicTotalStdDev = Math.max(10.5, Math.min(17.5, totalXG * 0.072));
+  const dynamicHalfStdDev = Math.max(7.5, Math.min(12.0, dynamicTotalStdDev * 0.68));
+  const dynamicMlStdDev = Math.max(10.5, Math.min(15.0, dynamicTotalStdDev * 0.88));
 
   // Market Evaluation Helper (only applies bookieOdds when applyBookieOdds is true)
   const evaluateMarket = (name, probability, applyBookieOdds = false) => {
@@ -83,7 +88,7 @@ export default function handler(req, res) {
   };
 
   // Full-Time Totals Probability
-  const calcTotalProb = (line, stdDev = 15.5) => {
+  const calcTotalProb = (line, stdDev = dynamicTotalStdDev) => {
     const z = (totalXG - line) / stdDev;
     return (1 / (1 + Math.exp(-1.7 * z))) * 100;
   };
@@ -95,18 +100,18 @@ export default function handler(req, res) {
   const probOver = calcTotalProb(targetLine);
   const probUnder = 100 - probOver;
 
-  // Upgraded 1st Half Totals (Supports optional customHalfLine + 50.5% split)
+  // 1st Half Totals (Supports optional customHalfLine + 50.5% split)
   const halfXG = totalXG * 0.505;
   const halfOverLine = (customHalfLine !== null && !isNaN(customHalfLine) && Number(customHalfLine) > 35)
     ? Number(customHalfLine)
     : (Math.floor(halfXG - 1.5) + 0.5);
-  const halfZ = (halfXG - halfOverLine) / 10.5;
+  const halfZ = (halfXG - halfOverLine) / dynamicHalfStdDev;
   const probHalfOver = Math.min(95, Math.max(5, (1 / (1 + Math.exp(-1.7 * halfZ))) * 100));
   const probHalfUnder = 100 - probHalfOver;
 
-  // Upgraded Moneyline Probability (Calibrated 13.5 spread stdDev)
+  // Moneyline Probability (Dynamic spread stdDev)
   const pointDiff = homePts - awayPts;
-  const mlZ = pointDiff / 13.5;
+  const mlZ = pointDiff / dynamicMlStdDev;
   const probHomeWin = Math.min(95, Math.max(5, (1 / (1 + Math.exp(-1.7 * mlZ))) * 100));
   const probAwayWin = 100 - probHomeWin;
 
@@ -131,5 +136,4 @@ export default function handler(req, res) {
     expectedScore: { home: homePts, away: awayPts },
     markets
   });
-  }
-
+}
