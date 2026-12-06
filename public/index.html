@@ -275,16 +275,13 @@
         </div>
 
         <div class="grid">
-          <div class="field" style="grid-column: span 2;">
-            <label for="homeFormWeight">HOME FORM (1-10)</label>
-            <input type="number" min="1" max="10" id="homeFormWeight" value="7" required />
+          <div class="field">
+            <label for="homeLast5Wins">HOME LAST 5 WINS (0–5)</label>
+            <input type="number" min="0" max="5" step="1" id="homeLast5Wins" value="3" required />
           </div>
-        </div>
-
-        <div class="grid">
-          <div class="field" style="grid-column: span 2;">
-            <label for="awayFormWeight">AWAY FORM (1-10)</label>
-            <input type="number" min="1" max="10" id="awayFormWeight" value="6" required />
+          <div class="field">
+            <label for="awayLast5Wins">AWAY LAST 5 WINS (0–5)</label>
+            <input type="number" min="0" max="5" step="1" id="awayLast5Wins" value="3" required />
           </div>
         </div>
 
@@ -312,6 +309,12 @@
   </div>
 
   <script>
+    const clampWins = (val) => {
+      const parsed = parseInt(val, 10);
+      if (isNaN(parsed)) return 3;
+      return Math.max(0, Math.min(5, parsed));
+    };
+
     document.getElementById('predictForm').addEventListener('submit', async (e) => {
       e.preventDefault();
 
@@ -328,6 +331,9 @@
       const rawLine = document.getElementById('customBookieLine').value;
       const rawOdds = document.getElementById('bookieOdds').value;
 
+      const homeLast5Wins = clampWins(document.getElementById('homeLast5Wins').value);
+      const awayLast5Wins = clampWins(document.getElementById('awayLast5Wins').value);
+
       const payload = {
         tier: document.getElementById('tierSelect').value,
         homeName,
@@ -336,8 +342,8 @@
         awayAvgScored: parseFloat(document.getElementById('awayAvgScored').value),
         homeAvgConceded: parseFloat(document.getElementById('homeAvgConceded').value),
         awayAvgConceded: parseFloat(document.getElementById('awayAvgConceded').value),
-        homeFormWeight: parseInt(document.getElementById('homeFormWeight').value, 10),
-        awayFormWeight: parseInt(document.getElementById('awayFormWeight').value, 10),
+        homeLast5Wins,
+        awayLast5Wins,
         customBookieLine: rawLine !== '' ? parseFloat(rawLine) : null,
         bookieOdds: rawOdds !== '' ? parseFloat(rawOdds) : null
       };
