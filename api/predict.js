@@ -48,12 +48,12 @@ export default function handler(req, res) {
   const homeFormFactor = 0.88 + (effectiveHomeForm / 10) * 0.24;
   const awayFormFactor = 0.88 + (effectiveAwayForm / 10) * 0.24;
 
-  // Expected Team Points Calculation (PPG + Form + Home Court Advantage)
+  // Expected Team Points Calculation (True Home/Away Venue Splits + Form)
   let rawHomePts = ((homeAvgScored * homeFormFactor) + awayAvgConceded) / 2;
   let rawAwayPts = ((awayAvgScored * awayFormFactor) + homeAvgConceded) / 2;
 
-  let homePts = Math.max(60, Math.round(rawHomePts + 1.5));
-  let awayPts = Math.max(60, Math.round(rawAwayPts - 1.5));
+  let homePts = Math.max(60, Math.round(rawHomePts));
+  let awayPts = Math.max(60, Math.round(rawAwayPts));
 
   const totalXG = homePts + awayPts;
 
@@ -131,4 +131,5 @@ export default function handler(req, res) {
     expectedScore: { home: homePts, away: awayPts },
     markets
   });
-}
+  }
+
