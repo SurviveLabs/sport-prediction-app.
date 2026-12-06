@@ -20,8 +20,10 @@ export default function handler(req, res) {
     homeAvgConceded = 108.0, 
     awayAvgScored = 109.0, 
     awayAvgConceded = 111.5,
-    homeFormWeight = 7,
-    awayFormWeight = 7,
+    homeLast5Wins = null,
+    awayLast5Wins = null,
+    homeFormWeight = 6,
+    awayFormWeight = 6,
     customBookieLine = null,
     customHalfLine = null,
     bookieOdds = null
@@ -30,9 +32,21 @@ export default function handler(req, res) {
   // Sharp betting thresholds (55% Major, 60% Lower Tier)
   const requiredGate = tier === 'lower' ? 60 : 55;
 
+  // Convert Last 5 Wins (0–5) directly into the calibrated 3–8 Form Weight scale
+  const resolveFormWeight = (winsInput, fallbackWeight) => {
+    if (winsInput !== null && winsInput !== '' && !isNaN(winsInput)) {
+      const clampedWins = Math.max(0, Math.min(5, Math.round(Number(winsInput))));
+      return 3 + clampedWins; // 0 wins = 3, 3 wins = 6, 5 wins = 8
+    }
+    return Math.max(1, Math.min(10, Number(fallbackWeight) || 6));
+  };
+
+  const effectiveHomeForm = resolveFormWeight(homeLast5Wins, homeFormWeight);
+  const effectiveAwayForm = resolveFormWeight(awayLast5Wins, awayFormWeight);
+
   // Form Modifiers
-  const homeFormFactor = 0.88 + (homeFormWeight / 10) * 0.24;
-  const awayFormFactor = 0.88 + (awayFormWeight / 10) * 0.24;
+  const homeFormFactor = 0.88 + (effectiveHomeForm / 10) * 0.24;
+  const awayFormFactor = 0.88 + (effectiveAwayForm / 10) * 0.24;
 
   // Expected Team Points Calculation (PPG + Form + Home Court Advantage)
   let rawHomePts = ((homeAvgScored * homeFormFactor) + awayAvgConceded) / 2;
@@ -68,7 +82,7 @@ export default function handler(req, res) {
     };
   };
 
-  // Full-Time Totals Probability (Unchanged)
+  // Full-Time Totals Probability
   const calcTotalProb = (line, stdDev = 15.5) => {
     const z = (totalXG - line) / stdDev;
     return (1 / (1 + Math.exp(-1.7 * z))) * 100;
