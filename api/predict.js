@@ -5,7 +5,6 @@ export default function handler(req, res) {
 
   try {
     const {
-      tier = 'major',
       homeName = 'Home',
       awayName = 'Away',
       homeAvgScored,
@@ -27,10 +26,10 @@ export default function handler(req, res) {
       return res.status(400).json({ error: 'Invalid PPG inputs.' });
     }
 
-    const requiredGate = tier === 'lower' ? 60 : 55;
-    const minGate = requiredGate / 100;
+    // Single strict 60% gate across all leagues (no 55% Major gate)
+    const requiredGate = 60;
+    const minGate = 0.60;
 
-    // 1. Detect league pace anchor (NBA/NBL ~110 vs FIBA/Euro ~82) & regress 5-game outliers by 25%
     const rawMatchAvg = (hScored + aScored + hConceded + aConceded) / 4;
     const paceAnchor = rawMatchAvg > 98 ? 110.0 : 82.0;
     const regress = (val) => (val * 0.75) + (paceAnchor * 0.25);
@@ -40,7 +39,6 @@ export default function handler(req, res) {
     const regHConceded = regress(hConceded);
     const regAConceded = regress(aConceded);
 
-    // 2. Subtle Form Momentum (-2.5% to +2.5%) + Small Home Court Edge (+1.5 pts)
     const hWins = Math.max(0, Math.min(5, parseInt(homeLast5Wins, 10) || 0));
     const aWins = Math.max(0, Math.min(5, parseInt(awayLast5Wins, 10) || 0));
     const homeFormWeight = 1 + (hWins - 2.5) * 0.01;
@@ -71,11 +69,11 @@ export default function handler(req, res) {
       ? parseFloat(bookieOdds)
       : null;
 
-    // 3. Realistic Full-Time Distributions (Totals StdDev = 15.0, Spread StdDev = 11.5)
-    const underProb = normalCDF(parsedLine, totalXG, 15.0);
+    // Wider 16.5 total standard deviation and 12.5 spread standard deviation
+    const underProb = normalCDF(parsedLine, totalXG, 16.5);
     const overProb = 1 - underProb;
 
-    const awayWinProb = normalCDF(0, spreadXG, 11.5);
+    const awayWinProb = normalCDF(0, spreadXG, 12.5);
     const homeWinProb = 1 - awayWinProb;
 
     const buildMarket = (name, prob, marketType) => {
@@ -90,7 +88,6 @@ export default function handler(req, res) {
         hasPositiveEV = ev > 0;
       }
 
-      // Strict Discipline Rule: Must clear Tier Gate, Fair Odds >= 1.50, and +EV (if bookie odds entered)
       const clearsGate = prob >= minGate;
       const clearsFairFloor = fairOdds >= 1.50;
       const isActionablePlay = clearsGate && clearsFairFloor && (parsedOdds === null || hasPositiveEV);
@@ -124,7 +121,7 @@ export default function handler(req, res) {
     const actionableCount = markets.filter(m => m.isActionablePlay).length;
 
     return res.status(200).json({
-      version: 'V4.0',
+      version: 'V4.1',
       passedFilter: actionableCount > 0,
       requiredGate,
       expectedScore: {
