@@ -26,26 +26,17 @@ export default function handler(req, res) {
       return res.status(400).json({ error: 'Invalid PPG inputs.' });
     }
 
-    // Single strict 60% gate across all leagues (no 55% Major gate)
     const requiredGate = 60;
     const minGate = 0.60;
 
-    const rawMatchAvg = (hScored + aScored + hConceded + aConceded) / 4;
-    const paceAnchor = rawMatchAvg > 98 ? 110.0 : 82.0;
-    const regress = (val) => (val * 0.75) + (paceAnchor * 0.25);
-
-    const regHScored = regress(hScored);
-    const regAScored = regress(aScored);
-    const regHConceded = regress(hConceded);
-    const regAConceded = regress(aConceded);
-
+    // Original clean form weight & 50/50 expected score
     const hWins = Math.max(0, Math.min(5, parseInt(homeLast5Wins, 10) || 0));
     const aWins = Math.max(0, Math.min(5, parseInt(awayLast5Wins, 10) || 0));
-    const homeFormWeight = 1 + (hWins - 2.5) * 0.01;
-    const awayFormWeight = 1 + (aWins - 2.5) * 0.01;
+    const homeFormWeight = 1 + (hWins - 2.5) * 0.0144;
+    const awayFormWeight = 1 + (aWins - 2.5) * 0.0144;
 
-    const homeXG = ((regHScored * homeFormWeight) + regAConceded) / 2 + 1.5;
-    const awayXG = ((regAScored * awayFormWeight) + regHConceded) / 2;
+    const homeXG = ((hScored * homeFormWeight) + aConceded) / 2;
+    const awayXG = ((aScored * awayFormWeight) + hConceded) / 2;
     const totalXG = homeXG + awayXG;
     const spreadXG = homeXG - awayXG;
 
@@ -69,11 +60,11 @@ export default function handler(req, res) {
       ? parseFloat(bookieOdds)
       : null;
 
-    // Wider 16.5 total standard deviation and 12.5 spread standard deviation
-    const underProb = normalCDF(parsedLine, totalXG, 16.5);
+    // Original standard deviations
+    const underProb = normalCDF(parsedLine, totalXG, 13.5);
     const overProb = 1 - underProb;
 
-    const awayWinProb = normalCDF(0, spreadXG, 12.5);
+    const awayWinProb = normalCDF(0, spreadXG, 11.5);
     const homeWinProb = 1 - awayWinProb;
 
     const buildMarket = (name, prob, marketType) => {
@@ -121,7 +112,6 @@ export default function handler(req, res) {
     const actionableCount = markets.filter(m => m.isActionablePlay).length;
 
     return res.status(200).json({
-      version: 'V4.1',
       passedFilter: actionableCount > 0,
       requiredGate,
       expectedScore: {
