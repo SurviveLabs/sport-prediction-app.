@@ -1,139 +1,137 @@
 export default function handler(req, res) {
-  res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
-  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
-
-  if (req.method === 'OPTIONS') {
-    return res.status(200).end();
-  }
-
   if (req.method !== 'POST') {
     return res.status(405).json({ error: 'Method not allowed' });
   }
 
-  const { 
-    tier = 'major', 
-    homeName = 'Home', 
-    awayName = 'Away', 
-    homeAvgScored = 112.5, 
-    homeAvgConceded = 108.0, 
-    awayAvgScored = 109.0, 
-    awayAvgConceded = 111.5,
-    homeLast5Wins = null,
-    awayLast5Wins = null,
-    homeFormWeight = 6,
-    awayFormWeight = 6,
-    customBookieLine = null,
-    customHalfLine = null,
-    bookieOdds = null
+  const {
+    homeTeam = 'Home Team',
+    awayTeam = 'Away Team',
+    homeScored,
+    homeConceded,
+    awayScored,
+    awayConceded,
+    homeWins = 3,
+    awayWins = 3,
+    bookieLine,
+    bookieOdds,
+    league = 'NBA'
   } = req.body;
 
-  // Sharp betting thresholds (55% Major, 60% Lower Tier)
-  const requiredGate = tier === 'lower' ? 60 : 55;
+  // 1. Validate inputs
+  const hScored = parseFloat(homeScored);
+  const hConceded = parseFloat(homeConceded);
+  const aScored = parseFloat(awayScored);
+  const aConceded = parseFloat(awayConceded);
 
-  // Convert Last 5 Wins (0–5) directly into the calibrated 3–8 Form Weight scale
-  const resolveFormWeight = (winsInput, fallbackWeight) => {
-    if (winsInput !== null && winsInput !== '' && !isNaN(winsInput)) {
-      const clampedWins = Math.max(0, Math.min(5, Math.round(Number(winsInput))));
-      return 3 + clampedWins; // 0 wins = 3, 3 wins = 6, 5 wins = 8
-    }
-    return Math.max(1, Math.min(10, Number(fallbackWeight) || 6));
-  };
+  if ([hScored, hConceded, aScored, aConceded].some(isNaN)) {
+    return res.status(400).json({ error: 'Please enter valid PPG averages for both teams.' });
+  }
 
-  const effectiveHomeForm = resolveFormWeight(homeLast5Wins, homeFormWeight);
-  const effectiveAwayForm = resolveFormWeight(awayLast5Wins, awayFormWeight);
+  // 2. League Tier Gate (Major = 55%, Lower = 60%)
+  const majorLeagues = ['NBA', 'EUROLEAGUE', 'EUROCUP', 'NBL'];
+  const normalizedLeague = String(league).trim().toUpperCase();
+  const isMajor = majorLeagues.some(l => normalizedLeague.includes(l));
+  const minGate = isMajor ? 0.55 : 0.60;
 
-  // Calibrated Form Modifiers (+/-6% max swing around 1.00 when Form = 5.5)
-  const homeFormFactor = 0.94 + ((effectiveHomeForm - 3) / 5) * 0.12;
-  const awayFormFactor = 0.94 + ((effectiveAwayForm - 3) / 5) * 0.12;
+  // 3. Form Momentum Weight (Last 5 Wins: 0 to 5 -> -3.6% to +3.6%)
+  const hWins = Math.min(5, Math.max(0, parseInt(homeWins, 10) || 0));
+  const aWins = Math.min(5, Math.max(0, parseInt(awayWins, 10) || 0));
+  const homeFormWeight = 1 + (hWins - 2.5) * 0.0144;
+  const awayFormWeight = 1 + (aWins - 2.5) * 0.0144;
 
-  // Expected Team Points Calculation (True Home/Away Venue Splits + Form)
-  let rawHomePts = ((homeAvgScored * homeFormFactor) + awayAvgConceded) / 2;
-  let rawAwayPts = ((awayAvgScored * awayFormFactor) + homeAvgConceded) / 2;
+  // 4. V3.5 Calibrated Expected Scores:
+  // - 55% Offense / 45% Opponent Defense (prevents fast teams from being dragged down)
+  // - +2.5 per team (+5.0 total) pace & late-game fouling/OT buffer
+  const paceBuffer = 2.5;
+  const homeXG = (hScored * homeFormWeight * 0.55) + (aConceded * 0.45) + paceBuffer;
+  const awayXG = (aScored * awayFormWeight * 0.55) + (hConceded * 0.45) + paceBuffer;
 
-  let homePts = Math.max(45, Math.round(rawHomePts));
-  let awayPts = Math.max(45, Math.round(rawAwayPts));
+  const totalXG = homeXG + awayXG;
+  const spreadXG = homeXG - awayXG;
 
-  const totalXG = homePts + awayPts;
+  // Normal CDF helper
+  function normalCDF(x, mean, stdDev) {
+    const z = (x - mean) / (stdDev * Math.SQRT2);
+    const t = 1 / (1 + 0.3275911 * Math.abs(z));
+    const a1 = 0.254829592;
+    const a2 = -0.284496736;
+    const a3 = 1.421413741;
+    const a4 = -1.453152027;
+    const a5 = 1.061405429;
+    const erf = 1 - (((((a5 * t + a4) * t) + a3) * t + a2) * t + a1) * t * Math.exp(-z * z);
+    return 0.5 * (1 + (z >= 0 ? erf : -erf));
+  }
 
-  // Dynamic league-pace standard deviation (clamped between 10.5 and 17.5)
-  const dynamicTotalStdDev = Math.max(10.5, Math.min(17.5, totalXG * 0.072));
-  const dynamicHalfStdDev = Math.max(7.5, Math.min(12.0, dynamicTotalStdDev * 0.68));
-  const dynamicMlStdDev = Math.max(10.5, Math.min(15.0, dynamicTotalStdDev * 0.88));
+  // Standard deviations calibrated for full-time basketball totals & spreads
+  const totalStdDev = 13.5;
+  const spreadStdDev = 11.5;
 
-  // Market Evaluation Helper (only applies bookieOdds when applyBookieOdds is true)
-  const evaluateMarket = (name, probability, applyBookieOdds = false) => {
-    const clampedProb = Math.min(99, Math.max(1, Math.round(probability)));
-    const fairOdds = Number((100 / clampedProb).toFixed(2));
-    let evPercentage = null;
-    let isValueBet = false;
-    let appliedOdds = null;
+  // 5. Full-Time Total Market (Over / Under)
+  const line = parseFloat(bookieLine);
+  const odds = parseFloat(bookieOdds);
+  const activeLine = !isNaN(line) && line > 0 ? line : Math.round(totalXG) - 0.5;
 
-    if (applyBookieOdds && bookieOdds !== null && !isNaN(bookieOdds) && bookieOdds > 1.0) {
-      appliedOdds = Number(bookieOdds).toFixed(2);
-      const rawEV = (((clampedProb / 100) * bookieOdds) - 1) * 100;
-      evPercentage = Number(rawEV).toFixed(1);
-      isValueBet = rawEV > 0 && bookieOdds > fairOdds;
-    }
+  const underProb = normalCDF(activeLine, totalXG, totalStdDev);
+  const overProb = 1 - underProb;
 
-    return {
-      name,
-      probability: clampedProb,
-      fairOdds: fairOdds.toFixed(2),
-      bookieOdds: appliedOdds,
-      evPercentage: evPercentage !== null ? `${evPercentage}%` : null,
-      isValueBet
-    };
-  };
+  const overFair = overProb > 0 ? +(1 / overProb).toFixed(2) : 99.0;
+  const underFair = underProb > 0 ? +(1 / underProb).toFixed(2) : 99.0;
 
-  // Full-Time Totals Probability
-  const calcTotalProb = (line, stdDev = dynamicTotalStdDev) => {
-    const z = (totalXG - line) / stdDev;
-    return (1 / (1 + Math.exp(-1.7 * z))) * 100;
-  };
+  const overEV = !isNaN(odds) && odds > 1 ? +((overProb * odds - 1) * 100).toFixed(1) : null;
+  const underEV = !isNaN(odds) && odds > 1 ? +((underProb * odds - 1) * 100).toFixed(1) : null;
 
-  const targetLine = (customBookieLine !== null && !isNaN(customBookieLine) && Number(customBookieLine) > 70)
-    ? Number(customBookieLine)
-    : (Math.floor(totalXG - 2.5) + 0.5);
+  // 6. Full-Time Moneyline Market (Home / Away Win)
+  const awayWinProb = normalCDF(0, spreadXG, spreadStdDev);
+  const homeWinProb = 1 - awayWinProb;
 
-  const probOver = calcTotalProb(targetLine);
-  const probUnder = 100 - probOver;
+  const homeFair = homeWinProb > 0 ? +(1 / homeWinProb).toFixed(2) : 99.0;
+  const awayFair = awayWinProb > 0 ? +(1 / awayWinProb).toFixed(2) : 99.0;
 
-  // 1st Half Totals (Supports optional customHalfLine + 50.5% split)
-  const halfXG = totalXG * 0.505;
-  const halfOverLine = (customHalfLine !== null && !isNaN(customHalfLine) && Number(customHalfLine) > 35)
-    ? Number(customHalfLine)
-    : (Math.floor(halfXG - 1.5) + 0.5);
-  const halfZ = (halfXG - halfOverLine) / dynamicHalfStdDev;
-  const probHalfOver = Math.min(95, Math.max(5, (1 / (1 + Math.exp(-1.7 * halfZ))) * 100));
-  const probHalfUnder = 100 - probHalfOver;
+  // 7. 1st-Half Reference Estimates (48.5% of Full-Time)
+  const halfXG = totalXG * 0.485;
+  const halfLine = +(Math.round(halfXG) - 0.5).toFixed(1);
+  const halfUnderProb = normalCDF(halfLine, halfXG, 9.2);
+  const halfOverProb = 1 - halfUnderProb;
 
-  // Moneyline Probability (Dynamic spread stdDev)
-  const pointDiff = homePts - awayPts;
-  const mlZ = pointDiff / dynamicMlStdDev;
-  const probHomeWin = Math.min(95, Math.max(5, (1 / (1 + Math.exp(-1.7 * mlZ))) * 100));
-  const probAwayWin = 100 - probHomeWin;
-
-  const markets = [
-    evaluateMarket(`Over ${targetLine} Total Points`, probOver, true),
-    evaluateMarket(`Under ${targetLine} Total Points`, probUnder, true),
-    evaluateMarket(`1st Half Over ${halfOverLine} Points`, probHalfOver, false),
-    evaluateMarket(`1st Half Under ${halfOverLine} Points`, probHalfUnder, false),
-    evaluateMarket(`${homeName} Win (Moneyline)`, probHomeWin, false),
-    evaluateMarket(`${awayName} Win (Moneyline)`, probAwayWin, false)
-  ];
-
-  const maxConfidence = Math.max(probOver, probUnder, probHalfOver, probHalfUnder, probHomeWin, probAwayWin);
-  const passedFilter = maxConfidence >= requiredGate;
+  // 8. Qualification Check (Full-Time Markets Only)
+  const bestTotalProb = Math.max(overProb, underProb);
+  const bestMLProb = Math.max(homeWinProb, awayWinProb);
+  const qualified = bestTotalProb >= minGate || bestMLProb >= minGate;
 
   return res.status(200).json({
-    sport: 'basketball',
-    leagueTier: tier,
-    requiredGate,
-    maxConfidence: Math.round(maxConfidence),
-    passedFilter,
-    expectedScore: { home: homePts, away: awayPts },
-    markets
+    version: 'V3.5',
+    qualified,
+    gatePercent: Math.round(minGate * 100),
+    expectedScore: {
+      homeTeam,
+      awayTeam,
+      home: Math.round(homeXG),
+      away: Math.round(awayXG),
+      total: +(totalXG).toFixed(1)
+    },
+    markets: {
+      fullTimeTotal: {
+        line: activeLine,
+        overProb: Math.round(overProb * 100),
+        overFair,
+        overEV,
+        underProb: Math.round(underProb * 100),
+        underFair,
+        underEV
+      },
+      firstHalfTotal: {
+        line: halfLine,
+        overProb: Math.round(halfOverProb * 100),
+        overFair: +(1 / halfOverProb).toFixed(2),
+        underProb: Math.round(halfUnderProb * 100),
+        underFair: +(1 / halfUnderProb).toFixed(2)
+      },
+      moneyline: {
+        homeProb: Math.round(homeWinProb * 100),
+        homeFair,
+        awayProb: Math.round(awayWinProb * 100),
+        awayFair
+      }
+    }
   });
 }
