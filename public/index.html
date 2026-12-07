@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>HOOPS +EV — Basketball Prediction Dashboard</title>
+  <title>HOOPS +EV V4 — Disciplined Match Analyzer</title>
   <style>
     * {
       box-sizing: border-box;
@@ -13,11 +13,11 @@
     }
 
     body {
-      background-color: #0b111e;
+      background-color: #090e1a;
       color: #e2e8f0;
       display: flex;
       justify-content: center;
-      padding: 16px 12px 40px;
+      padding: 16px 12px 44px;
       min-height: 100vh;
     }
 
@@ -26,17 +26,27 @@
       max-width: 480px;
     }
 
-    h1 {
+    .header {
       text-align: center;
-      color: #38bdf8;
-      font-size: 1.4rem;
-      font-weight: 800;
-      letter-spacing: 1.5px;
       margin-bottom: 16px;
     }
 
+    h1 {
+      color: #38bdf8;
+      font-size: 1.35rem;
+      font-weight: 800;
+      letter-spacing: 1.4px;
+    }
+
+    .subtitle {
+      font-size: 0.72rem;
+      color: #64748b;
+      margin-top: 3px;
+      letter-spacing: 0.4px;
+    }
+
     .card {
-      background-color: #131c2e;
+      background-color: #11192b;
       border: 1px solid #1e293b;
       border-radius: 12px;
       padding: 16px;
@@ -47,7 +57,7 @@
     .grid {
       display: grid;
       grid-template-columns: 1fr 1fr;
-      gap: 12px;
+      gap: 11px;
       margin-bottom: 12px;
     }
 
@@ -57,7 +67,7 @@
     }
 
     label {
-      font-size: 0.66rem;
+      font-size: 0.65rem;
       font-weight: 700;
       color: #94a3b8;
       text-transform: uppercase;
@@ -66,7 +76,7 @@
     }
 
     input, select {
-      background-color: #0b111e;
+      background-color: #090e1a;
       border: 1px solid #26334d;
       border-radius: 8px;
       color: #f8fafc;
@@ -74,49 +84,61 @@
       font-size: 0.9rem;
       outline: none;
       width: 100%;
-      transition: border-color 0.2s;
     }
 
     input:focus, select:focus {
       border-color: #38bdf8;
     }
 
+    .btn-row {
+      display: grid;
+      grid-template-columns: 2fr 1fr;
+      gap: 10px;
+      margin-top: 4px;
+    }
+
     button {
-      width: 100%;
-      background-color: #2563eb;
-      color: #ffffff;
       border: none;
       border-radius: 8px;
       padding: 13px;
-      font-size: 0.92rem;
+      font-size: 0.88rem;
       font-weight: 700;
-      letter-spacing: 0.8px;
+      letter-spacing: 0.6px;
       text-transform: uppercase;
       cursor: pointer;
-      margin-top: 4px;
-      transition: background-color 0.2s;
     }
 
-    button:hover {
-      background-color: #1d4ed8;
+    #analyzeBtn {
+      background-color: #2563eb;
+      color: #ffffff;
     }
 
-    button:disabled {
+    #analyzeBtn:disabled {
       background-color: #334155;
       cursor: not-allowed;
+    }
+
+    #clearBtn {
+      background-color: #1e293b;
+      color: #94a3b8;
     }
 
     #resultsCard {
       display: none;
     }
 
+    .top-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 10px;
+    }
+
     .gate-badge {
-      display: inline-block;
-      font-size: 0.72rem;
+      font-size: 0.7rem;
       font-weight: 800;
       padding: 4px 10px;
       border-radius: 6px;
-      margin-bottom: 10px;
       letter-spacing: 0.5px;
     }
 
@@ -127,26 +149,31 @@
     }
 
     .gate-fail {
-      background-color: rgba(245, 158, 11, 0.15);
-      color: #f59e0b;
-      border: 1px solid #f59e0b;
+      background-color: rgba(148, 163, 184, 0.12);
+      color: #94a3b8;
+      border: 1px solid #475569;
+    }
+
+    .total-pill {
+      font-size: 0.74rem;
+      font-weight: 700;
+      color: #38bdf8;
     }
 
     .expected-score {
-      font-size: 1rem;
+      font-size: 1.05rem;
       font-weight: 800;
       color: #ffffff;
       margin-bottom: 14px;
-      line-height: 1.3;
     }
 
     .market-row {
       display: flex;
       justify-content: space-between;
       align-items: center;
-      padding: 11px;
+      padding: 11px 12px;
       border-radius: 8px;
-      background-color: #0e1626;
+      background-color: #0b1221;
       border: 1px solid #1e293b;
       margin-bottom: 9px;
     }
@@ -155,40 +182,49 @@
       margin-bottom: 0;
     }
 
-    .value-bet-row {
-      background-color: rgba(16, 185, 129, 0.1);
+    .play-row {
+      background-color: rgba(16, 185, 129, 0.12);
       border: 1px solid #10b981;
     }
 
     .market-left {
       display: flex;
       flex-direction: column;
-      gap: 4px;
+      gap: 5px;
     }
 
     .market-name {
-      font-size: 0.82rem;
+      font-size: 0.83rem;
       font-weight: 700;
       color: #f1f5f9;
     }
 
-    .ev-badge {
-      display: inline-block;
-      width: fit-content;
-      font-size: 0.66rem;
+    .badge-group {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .tag-badge {
+      font-size: 0.64rem;
       font-weight: 800;
       padding: 2px 6px;
       border-radius: 4px;
     }
 
-    .ev-positive {
+    .tag-play {
       background-color: #10b981;
       color: #042f2e;
     }
 
-    .ev-negative {
+    .tag-warn {
+      background-color: rgba(245, 158, 11, 0.18);
+      color: #fbbf24;
+    }
+
+    .tag-pass {
       background-color: #1e293b;
-      color: #94a3b8;
+      color: #64748b;
     }
 
     .market-right {
@@ -199,7 +235,7 @@
     }
 
     .prob-text {
-      font-size: 0.84rem;
+      font-size: 0.86rem;
       font-weight: 700;
       color: #38bdf8;
     }
@@ -218,7 +254,7 @@
 
     .error-msg {
       color: #f87171;
-      font-size: 0.85rem;
+      font-size: 0.84rem;
       text-align: center;
       margin-top: 10px;
       display: none;
@@ -227,7 +263,10 @@
 </head>
 <body>
   <div class="container">
-    <h1>🏀 HOOPS +EV</h1>
+    <div class="header">
+      <h1>🏀 HOOPS +EV V4</h1>
+      <div class="subtitle">Full-Time Disciplined Model • Fair Odds ≥ 1.50</div>
+    </div>
 
     <div class="card">
       <form id="predictForm">
@@ -235,8 +274,8 @@
           <div class="field" style="grid-column: span 2;">
             <label for="tierSelect">LEAGUE TIER</label>
             <select id="tierSelect">
-              <option value="major">Major Tier / NBA / EuroLeague (55% Gate)</option>
-              <option value="lower">Lower Tier / Regional (60% Gate)</option>
+              <option value="major">Major Tier: NBA / EuroLeague / EuroCup / NBL (55% Gate)</option>
+              <option value="lower">Lower Tier: ACB / BBL / BSL / LBA / Pro A / ABA / CBA (60% Gate)</option>
             </select>
           </div>
         </div>
@@ -255,22 +294,22 @@
         <div class="grid">
           <div class="field">
             <label for="homeAvgScored">HOME PPG SCORED</label>
-            <input type="number" step="0.1" id="homeAvgScored" placeholder="e.g. 114.5" required />
+            <input type="number" step="0.1" id="homeAvgScored" placeholder="e.g. 87.4" required />
           </div>
           <div class="field">
             <label for="awayAvgScored">AWAY PPG SCORED</label>
-            <input type="number" step="0.1" id="awayAvgScored" placeholder="e.g. 110.2" required />
+            <input type="number" step="0.1" id="awayAvgScored" placeholder="e.g. 92.4" required />
           </div>
         </div>
 
         <div class="grid">
           <div class="field">
             <label for="homeAvgConceded">HOME PPG CONCEDED</label>
-            <input type="number" step="0.1" id="homeAvgConceded" placeholder="e.g. 108.5" required />
+            <input type="number" step="0.1" id="homeAvgConceded" placeholder="e.g. 89.4" required />
           </div>
           <div class="field">
             <label for="awayAvgConceded">AWAY PPG CONCEDED</label>
-            <input type="number" step="0.1" id="awayAvgConceded" placeholder="e.g. 112.0" required />
+            <input type="number" step="0.1" id="awayAvgConceded" placeholder="e.g. 83.2" required />
           </div>
         </div>
 
@@ -287,22 +326,28 @@
 
         <div class="grid">
           <div class="field">
-            <label for="customBookieLine">BOOKIE LINE (OPT)</label>
-            <input type="number" step="0.5" id="customBookieLine" placeholder="e.g. 222.5" />
+            <label for="customBookieLine">BOOKIE TOTAL LINE (OPT)</label>
+            <input type="number" step="0.5" id="customBookieLine" placeholder="e.g. 169.5" />
           </div>
           <div class="field">
             <label for="bookieOdds">BOOKIE ODDS (OPT)</label>
-            <input type="number" step="0.01" id="bookieOdds" placeholder="e.g. 1.90" />
+            <input type="number" step="0.01" id="bookieOdds" placeholder="e.g. 1.92" />
           </div>
         </div>
 
-        <button type="submit" id="analyzeBtn">ANALYZE BASKETBALL MATCH</button>
+        <div class="btn-row">
+          <button type="submit" id="analyzeBtn">ANALYZE MATCH</button>
+          <button type="button" id="clearBtn">CLEAR</button>
+        </div>
         <div class="error-msg" id="errorMsg"></div>
       </form>
     </div>
 
     <div class="card" id="resultsCard">
-      <div id="gateBadge" class="gate-badge"></div>
+      <div class="top-bar">
+        <div id="gateBadge" class="gate-badge"></div>
+        <div id="totalPill" class="total-pill"></div>
+      </div>
       <div id="expectedScore" class="expected-score"></div>
       <div id="marketsList"></div>
     </div>
@@ -315,6 +360,12 @@
       return Math.max(0, Math.min(5, parsed));
     };
 
+    document.getElementById('clearBtn').addEventListener('click', () => {
+      document.getElementById('predictForm').reset();
+      document.getElementById('resultsCard').style.display = 'none';
+      document.getElementById('errorMsg').style.display = 'none';
+    });
+
     document.getElementById('predictForm').addEventListener('submit', async (e) => {
       e.preventDefault();
 
@@ -323,16 +374,13 @@
       const resultsCard = document.getElementById('resultsCard');
 
       btn.disabled = true;
-      btn.textContent = 'ANALYZING HOOPS...';
+      btn.textContent = 'ANALYZING...';
       errorMsg.style.display = 'none';
 
       const homeName = document.getElementById('homeName').value.trim() || 'Home';
       const awayName = document.getElementById('awayName').value.trim() || 'Away';
       const rawLine = document.getElementById('customBookieLine').value;
       const rawOdds = document.getElementById('bookieOdds').value;
-
-      const homeLast5Wins = clampWins(document.getElementById('homeLast5Wins').value);
-      const awayLast5Wins = clampWins(document.getElementById('awayLast5Wins').value);
 
       const payload = {
         tier: document.getElementById('tierSelect').value,
@@ -342,8 +390,8 @@
         awayAvgScored: parseFloat(document.getElementById('awayAvgScored').value),
         homeAvgConceded: parseFloat(document.getElementById('homeAvgConceded').value),
         awayAvgConceded: parseFloat(document.getElementById('awayAvgConceded').value),
-        homeLast5Wins,
-        awayLast5Wins,
+        homeLast5Wins: clampWins(document.getElementById('homeLast5Wins').value),
+        awayLast5Wins: clampWins(document.getElementById('awayLast5Wins').value),
         customBookieLine: rawLine !== '' ? parseFloat(rawLine) : null,
         bookieOdds: rawOdds !== '' ? parseFloat(rawOdds) : null
       };
@@ -355,49 +403,49 @@
           body: JSON.stringify(payload)
         });
 
-        if (!response.ok) {
-          throw new Error(`Server returned ${response.status}`);
-        }
+        if (!response.ok) throw new Error(`Server returned ${response.status}`);
 
         const data = await response.json();
 
-        // Gate Badge
         const gateBadge = document.getElementById('gateBadge');
         if (data.passedFilter) {
           gateBadge.className = 'gate-badge gate-pass';
-          gateBadge.textContent = `QUALIFIED (GATE: ${data.requiredGate}%)`;
+          gateBadge.textContent = `PLAY FOUND • GATE ${data.requiredGate}%`;
         } else {
           gateBadge.className = 'gate-badge gate-fail';
-          gateBadge.textContent = `HIGH VARIANCE (GATE: ${data.requiredGate}%)`;
+          gateBadge.textContent = `NO PLAY • GATE ${data.requiredGate}%`;
         }
 
-        // Expected Score
+        document.getElementById('totalPill').textContent = `Proj Total: ${data.expectedScore.total}`;
         document.getElementById('expectedScore').textContent =
-          `Expected Score: ${homeName} ${data.expectedScore.home} - ${data.expectedScore.away} ${awayName}`;
+          `${homeName} ${data.expectedScore.home} - ${data.expectedScore.away} ${awayName}`;
 
-        // Markets
         const marketsList = document.getElementById('marketsList');
         marketsList.innerHTML = '';
 
         data.markets.forEach((m) => {
           const row = document.createElement('div');
-          row.className = `market-row ${m.isValueBet ? 'value-bet-row' : ''}`;
+          row.className = `market-row ${m.isActionablePlay ? 'play-row' : ''}`;
 
-          let evHtml = '';
-          if (m.evPercentage !== null) {
-            const evClass = m.isValueBet ? 'ev-positive' : 'ev-negative';
-            evHtml = `<span class="ev-badge ${evClass}">+EV: ${m.evPercentage}</span>`;
-          }
+          const tagClass = m.isActionablePlay
+            ? 'tag-play'
+            : (m.tag.includes('LOW ODDS') ? 'tag-warn' : 'tag-pass');
 
-          let bookieHtml = '';
-          if (m.bookieOdds !== null) {
-            bookieHtml = `<div class="bookie-text">Bookie: ${m.bookieOdds}</div>`;
-          }
+          const evHtml = m.evPercentage !== null
+            ? `<span class="tag-badge ${m.isActionablePlay ? 'tag-play' : 'tag-pass'}">EV: ${m.evPercentage}</span>`
+            : '';
+
+          const bookieHtml = m.bookieOdds !== null
+            ? `<div class="bookie-text">Bookie: ${m.bookieOdds}</div>`
+            : '';
 
           row.innerHTML = `
             <div class="market-left">
               <div class="market-name">${m.name}</div>
-              ${evHtml}
+              <div class="badge-group">
+                <span class="tag-badge ${tagClass}">${m.tag}</span>
+                ${evHtml}
+              </div>
             </div>
             <div class="market-right">
               <div class="prob-text">${m.probability}% <span class="fair-text">(Fair: ${m.fairOdds})</span></div>
@@ -415,7 +463,7 @@
         errorMsg.style.display = 'block';
       } finally {
         btn.disabled = false;
-        btn.textContent = 'ANALYZE BASKETBALL MATCH';
+        btn.textContent = 'ANALYZE MATCH';
       }
     });
   </script>
