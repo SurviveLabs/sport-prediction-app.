@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>HOOPS +EV V4 — Disciplined Match Analyzer</title>
+  <title>HOOPS +EV — Basketball Prediction Dashboard</title>
   <style>
     * {
       box-sizing: border-box;
@@ -42,7 +42,6 @@
       font-size: 0.72rem;
       color: #64748b;
       margin-top: 3px;
-      letter-spacing: 0.4px;
     }
 
     .card {
@@ -75,7 +74,7 @@
       margin-bottom: 5px;
     }
 
-    input, select {
+    input {
       background-color: #090e1a;
       border: 1px solid #26334d;
       border-radius: 8px;
@@ -86,7 +85,7 @@
       width: 100%;
     }
 
-    input:focus, select:focus {
+    input:focus {
       border-color: #38bdf8;
     }
 
@@ -264,22 +263,12 @@
 <body>
   <div class="container">
     <div class="header">
-      <h1>🏀 HOOPS +EV V4</h1>
-      <div class="subtitle">Full-Time Disciplined Model • Fair Odds ≥ 1.50</div>
+      <h1>🏀 HOOPS +EV</h1>
+      <div class="subtitle">60% Gate • Fair Odds ≥ 1.50</div>
     </div>
 
     <div class="card">
       <form id="predictForm">
-        <div class="grid">
-          <div class="field" style="grid-column: span 2;">
-            <label for="tierSelect">LEAGUE TIER</label>
-            <select id="tierSelect">
-              <option value="major">Major Tier: NBA / EuroLeague / EuroCup / NBL (55% Gate)</option>
-              <option value="lower">Lower Tier: ACB / BBL / BSL / LBA / Pro A / ABA / CBA (60% Gate)</option>
-            </select>
-          </div>
-        </div>
-
         <div class="grid">
           <div class="field">
             <label for="homeName">HOME TEAM</label>
@@ -383,7 +372,6 @@
       const rawOdds = document.getElementById('bookieOdds').value;
 
       const payload = {
-        tier: document.getElementById('tierSelect').value,
         homeName,
         awayName,
         homeAvgScored: parseFloat(document.getElementById('homeAvgScored').value),
