@@ -30,15 +30,24 @@ export default function handler(req, res) {
     const requiredGate = tier === 'lower' ? 60 : 55;
     const minGate = requiredGate / 100;
 
+    // 1. Detect league pace anchor (NBA/NBL ~110 vs FIBA/Euro ~82) & regress 5-game outliers by 25%
+    const rawMatchAvg = (hScored + aScored + hConceded + aConceded) / 4;
+    const paceAnchor = rawMatchAvg > 98 ? 110.0 : 82.0;
+    const regress = (val) => (val * 0.75) + (paceAnchor * 0.25);
+
+    const regHScored = regress(hScored);
+    const regAScored = regress(aScored);
+    const regHConceded = regress(hConceded);
+    const regAConceded = regress(aConceded);
+
+    // 2. Subtle Form Momentum (-2.5% to +2.5%) + Small Home Court Edge (+1.5 pts)
     const hWins = Math.max(0, Math.min(5, parseInt(homeLast5Wins, 10) || 0));
     const aWins = Math.max(0, Math.min(5, parseInt(awayLast5Wins, 10) || 0));
-    const homeFormWeight = 1 + (hWins - 2.5) * 0.0144;
-    const awayFormWeight = 1 + (aWins - 2.5) * 0.0144;
+    const homeFormWeight = 1 + (hWins - 2.5) * 0.01;
+    const awayFormWeight = 1 + (aWins - 2.5) * 0.01;
 
-    // V3.5 Calibrated Expected Scores (55/45 split + 2.5 pace/late-game buffer)
-    const paceBuffer = 2.5;
-    const homeXG = (hScored * homeFormWeight * 0.55) + (aConceded * 0.45) + paceBuffer;
-    const awayXG = (aScored * awayFormWeight * 0.55) + (hConceded * 0.45) + paceBuffer;
+    const homeXG = ((regHScored * homeFormWeight) + regAConceded) / 2 + 1.5;
+    const awayXG = ((regAScored * awayFormWeight) + regHConceded) / 2;
     const totalXG = homeXG + awayXG;
     const spreadXG = homeXG - awayXG;
 
@@ -62,53 +71,61 @@ export default function handler(req, res) {
       ? parseFloat(bookieOdds)
       : null;
 
-    const underProb = normalCDF(parsedLine, totalXG, 13.5);
+    // 3. Realistic Full-Time Distributions (Totals StdDev = 15.0, Spread StdDev = 11.5)
+    const underProb = normalCDF(parsedLine, totalXG, 15.0);
     const overProb = 1 - underProb;
 
     const awayWinProb = normalCDF(0, spreadXG, 11.5);
     const homeWinProb = 1 - awayWinProb;
 
-    const halfXG = totalXG * 0.485;
-    const halfLine = +(Math.round(halfXG) - 0.5).toFixed(1);
-    const halfUnderProb = normalCDF(halfLine, halfXG, 9.2);
-    const halfOverProb = 1 - halfUnderProb;
-
-    const formatMarket = (name, prob) => {
+    const buildMarket = (name, prob, marketType) => {
       const probability = Math.round(prob * 100);
       const fairOdds = prob > 0 ? +(1 / prob).toFixed(2) : 99.0;
       let evPercentage = null;
-      let isValueBet = false;
+      let hasPositiveEV = false;
 
       if (parsedOdds !== null) {
         const ev = ((prob * parsedOdds) - 1) * 100;
         evPercentage = `${ev >= 0 ? '+' : ''}${ev.toFixed(1)}%`;
-        isValueBet = ev > 0;
+        hasPositiveEV = ev > 0;
+      }
+
+      // Strict Discipline Rule: Must clear Tier Gate, Fair Odds >= 1.50, and +EV (if bookie odds entered)
+      const clearsGate = prob >= minGate;
+      const clearsFairFloor = fairOdds >= 1.50;
+      const isActionablePlay = clearsGate && clearsFairFloor && (parsedOdds === null || hasPositiveEV);
+
+      let tag = 'PASS';
+      if (isActionablePlay) {
+        tag = marketType === 'MONEYLINE' ? 'TOP PLAY (ML)' : 'VALUE PLAY (TOTAL)';
+      } else if (clearsGate && !clearsFairFloor) {
+        tag = 'LOW ODDS (<1.50)';
       }
 
       return {
         name,
+        marketType,
         probability,
         fairOdds,
         bookieOdds: parsedOdds,
         evPercentage,
-        isValueBet
+        isActionablePlay,
+        tag
       };
     };
 
     const markets = [
-      formatMarket(`Over ${parsedLine} Total Points`, overProb),
-      formatMarket(`Under ${parsedLine} Total Points`, underProb),
-      formatMarket(`1st Half Over ${halfLine} Points`, halfOverProb),
-      formatMarket(`1st Half Under ${halfLine} Points`, halfUnderProb),
-      formatMarket(`${homeName} Win (Moneyline)`, homeWinProb),
-      formatMarket(`${awayName} Win (Moneyline)`, awayWinProb)
+      buildMarket(`${homeName} Win (Moneyline)`, homeWinProb, 'MONEYLINE'),
+      buildMarket(`${awayName} Win (Moneyline)`, awayWinProb, 'MONEYLINE'),
+      buildMarket(`Over ${parsedLine} Total Points`, overProb, 'TOTAL'),
+      buildMarket(`Under ${parsedLine} Total Points`, underProb, 'TOTAL')
     ];
 
-    const maxProb = Math.max(overProb, underProb, homeWinProb, awayWinProb);
-    const passedFilter = maxProb >= minGate;
+    const actionableCount = markets.filter(m => m.isActionablePlay).length;
 
     return res.status(200).json({
-      passedFilter,
+      version: 'V4.0',
+      passedFilter: actionableCount > 0,
       requiredGate,
       expectedScore: {
         home: Math.round(homeXG),
